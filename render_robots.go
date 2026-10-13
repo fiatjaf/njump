@@ -30,5 +30,5 @@ func renderRobots(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprintf(w, "User-agent: %s\nDisallow: /\n\n", name)
 		}
 	}
-	fmt.Fprint(w, "User-agent: *\nAllow: /\n")
+	fmt.Fprint(w, "User-agent: *\nAllow: /\nDisallow: /r/\n")
 }
