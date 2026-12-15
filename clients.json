@@ -10,6 +10,11 @@
       "base": "web+nostr:{code}",
       "platform": "web"
     },
+    "buzz": {
+      "name": "Buzz",
+      "base": "https://nostr.buzz/{code}",
+      "platform": "web"
+    },
     "nosotros": {
       "name": "Nosotros",
       "base": "https://dev.nosotros.app/{code}",
@@ -276,7 +281,8 @@
       "phoenix",
       "primal-web",
       "iris",
-      "yakihonne"
+      "yakihonne",
+      "buzz"
     ],
     "6": [
       "native",
@@ -301,7 +307,8 @@
       "phoenix",
       "primal-web",
       "iris",
-      "yakihonne"
+      "yakihonne",
+      "buzz"
     ],
     "20": [
       "native",
@@ -339,6 +346,7 @@
       "primal-web",
       "iris",
       "yakihonne",
+      "buzz",
       "default-web"
     ],
     "9802": [
@@ -365,6 +373,7 @@
       "amethyst",
       "coracle",
       "nostrudel",
+      "buzz",
       "default-web"
     ],
     "30023": [
@@ -381,6 +390,7 @@
       "coracle",
       "pareto",
       "habla",
+      "buzz",
       "default-web"
     ],
     "30024": [
@@ -408,17 +418,19 @@
       "shosho",
       "lumilumi",
       "nostrudel",
+      "buzz",
       "default-web"
     ],
     "30818": ["native", "wikistr", "wikifreedia", "default-web"],
-    "31922": ["native", "fevela", "coracle", "default-web"],
-    "31923": ["native", "fevela", "coracle", "default-web"],
+    "31922": ["native", "fevela", "coracle", "buzz", "default-web"],
+    "31923": ["native", "fevela", "coracle", "buzz", "default-web"],
     "39089": [
       "native",
       "fevela",
       "amethyst",
       "coracle",
       "nostrudel",
+      "buzz",
       "default-web"
     ],
     "39000": ["native", "default-web", "nostrord", "flotilla", "grimoire"],
