@@ -63,8 +63,15 @@ TAILWIND_DEBUG=
 RELAY_CONFIG_PATH=
 CLIENTS_CONFIG_PATH=
 CACHE_RETENTION_DAYS="13"
+LARA_ACCESS_KEY_ID=
+LARA_ACCESS_KEY_SECRET=
+TRANSLATE_DAILY_CHARS="100000"
 TRUSTED_PUBKEYS=npub1...,npub1...
 ```
+
+---
+
+Setting `LARA_ACCESS_KEY_ID` and `LARA_ACCESS_KEY_SECRET`, from a [Lara](https://laratranslate.com/) account, adds a "Translate" link to notes. `TRANSLATE_DAILY_CHARS` is how many characters can be sent to Lara in a day, `0` means no limit.
 
 ---
 

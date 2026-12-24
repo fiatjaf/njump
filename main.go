@@ -34,6 +34,7 @@ type Settings struct {
 	CacheRetentionDays  int    `envconfig:"CACHE_RETENTION_DAYS" default:"13"`
 	LaraAccessKeyID     string `envconfig:"LARA_ACCESS_KEY_ID"`
 	LaraAccessKeySecret string `envconfig:"LARA_ACCESS_KEY_SECRET"`
+	TranslateDailyChars int    `envconfig:"TRANSLATE_DAILY_CHARS" default:"100000"`
 
 	TrustedPubKeysHex []string `envconfig:"TRUSTED_PUBKEYS"`
 	trustedPubKeys    []nostr.PubKey
@@ -176,8 +177,8 @@ func main() {
 	sub.HandleFunc("/image/", renderImage)
 	sub.HandleFunc("/njump/proxy/", proxy)
 	sub.HandleFunc("/proxy/", proxy)
-	sub.HandleFunc("/njump/translate", translateProxy)
-	sub.HandleFunc("/translate", translateProxy)
+	sub.HandleFunc("/njump/translate", translateHandler)
+	sub.HandleFunc("/translate", translateHandler)
 	sub.HandleFunc("/robots.txt", renderRobots)
 	sub.HandleFunc("/r/", renderRelayPage)
 	sub.HandleFunc("/random", redirectToRandom)

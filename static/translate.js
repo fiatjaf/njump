@@ -2,13 +2,9 @@
 // the post body (the [itemprop="articleBody"] element) for its translation into
 // the visitor's browser language, and back.
 // Only text nodes are replaced, so links, images and markup stay as they are.
-// Requests go through njump's own /njump/translate endpoint, which keeps the API
-// credentials secret and avoids CORS.
+// Only the code of the event is sent to /njump/translate, which answers with the
+// translation of each piece of text.
 ;(function () {
-  // per request limits, the same as in translate.go
-  var MAX_CHARS = 5000
-  var MAX_SEGMENTS = 128
-
   // common words that tell languages in the latin script apart
   var COMMON_WORDS = {
     en: 'the and is are was of to in that it for you with this have not be on',
@@ -74,10 +70,11 @@
   })
 
   function show(translation) {
-    segments.forEach(function (s, i) {
+    segments.forEach(function (s) {
+      // text that is too long is left untranslated by the server
       s.node.nodeValue =
-        translation && i < translations.length
-          ? s.before + translations[i] + s.after
+        translation && Object.hasOwn(translations, s.text)
+          ? s.before + translations[s.text] + s.after
           : s.original
     })
     if (translation) content.setAttribute('lang', target)
@@ -87,34 +84,27 @@
     link.textContent = translation ? 'Show original' : 'Translate'
   }
 
-  // text past the limits is left untranslated
   function fetchTranslations() {
-    var q = []
-    var chars = 0
-    for (var i = 0; i < segments.length && i < MAX_SEGMENTS; i++) {
-      chars += segments[i].text.length
-      if (chars > MAX_CHARS) break
-      q.push(segments[i].text)
-    }
-    if (!q.length) return Promise.reject(new Error('text is too long'))
-
     return fetch('/njump/translate', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({q: q, target: target})
+      body: JSON.stringify({
+        code: location.pathname.split('/').pop(),
+        target: target
+      })
     })
       .then(function (r) {
         if (!r.ok) throw new Error('HTTP ' + r.status)
         return r.json()
       })
       .then(function (data) {
-        var result = data.translatedText
-        if (!Array.isArray(result) || result.length !== q.length)
-          throw new Error('unexpected response')
-        return result
+        if (!data.translations || !Object.keys(data.translations).length)
+          throw new Error('nothing was translated')
+        return data.translations
       })
   }
 
+  // must pick the same texts as translatableTexts() in translate.go
   function collectSegments() {
     var found = []
     var walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT)
