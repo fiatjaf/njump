@@ -93,6 +93,7 @@ func initSystem() func() {
 	sys = sdk.NewSystem()
 	sys.KVStore = kv
 	sys.Store = db
+	sys.MetadataCache = metadataCache{sys.MetadataCache}
 
 	sys.Pool.QueryMiddleware = sys.TrackQueryAttempts
 	sys.Pool.EventMiddleware = sys.TrackEventHintsAndRelays
