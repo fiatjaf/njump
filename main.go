@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 
 	"fiatjaf.com/nostr"
@@ -104,6 +105,16 @@ func main() {
 		}
 		setRelayConfig(relayConfig)
 	}
+
+	// relay connections and nip11 requests go through the default client, and visitors
+	// can choose the relay
+	http.DefaultClient.Transport = newRelayTransport(slices.Concat(
+		sys.RelayListRelays.URLs,
+		sys.FollowListRelays.URLs,
+		sys.MetadataRelays.URLs,
+		sys.FallbackRelays.URLs,
+		sys.JustIDRelays.URLs,
+	))
 
 	if s.ClientsConfigPath != "" {
 		data, err := os.ReadFile(s.ClientsConfigPath)

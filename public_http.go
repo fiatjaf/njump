@@ -1,12 +1,16 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"syscall"
 	"time"
+
+	"fiatjaf.com/nostr"
 )
 
 // publicTransport only connects to public addresses. It must be used to fetch
@@ -16,7 +20,12 @@ import (
 var publicTransport = func() *http.Transport {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.Proxy = nil // otherwise we would only see the address of the proxy
-	t.DialContext = (&net.Dialer{
+	t.DialContext = publicDialer().DialContext
+	return t
+}()
+
+func publicDialer() *net.Dialer {
+	return &net.Dialer{
 		Timeout:   10 * time.Second,
 		KeepAlive: 30 * time.Second,
 		Control: func(network, address string, _ syscall.RawConn) error {
@@ -29,11 +38,42 @@ var publicTransport = func() *http.Transport {
 			}
 			return nil
 		},
-	}).DialContext
-	return t
-}()
+	}
+}
 
 var publicHTTPClient = &http.Client{Transport: publicTransport}
+
+// newRelayTransport is like publicTransport, but also connects to the given relays
+// wherever they are, as our own configuration may have some in the internal network.
+func newRelayTransport(configured []string) *http.Transport {
+	allowed := make(map[string]struct{})
+	for _, relay := range configured {
+		u, err := url.Parse(nostr.NormalizeURL(relay))
+		if err != nil || u.Hostname() == "" {
+			continue
+		}
+		port := u.Port()
+		if port == "" {
+			port = "443"
+			if u.Scheme == "ws" {
+				port = "80"
+			}
+		}
+		allowed[net.JoinHostPort(u.Hostname(), port)] = struct{}{}
+	}
+
+	public := publicDialer()
+	internal := &net.Dialer{Timeout: public.Timeout, KeepAlive: public.KeepAlive}
+
+	t := publicTransport.Clone()
+	t.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		if _, ok := allowed[address]; ok {
+			return internal.DialContext(ctx, network, address)
+		}
+		return public.DialContext(ctx, network, address)
+	}
+	return t
+}
 
 // ranges that netip doesn't tell apart from public ones
 var nonPublicPrefixes = []netip.Prefix{
