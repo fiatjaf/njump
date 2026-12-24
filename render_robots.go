@@ -3,33 +3,32 @@ package main
 import (
 	"fmt"
 	"net/http"
+	"slices"
+	"strings"
 )
+
+// crawlers that are always disallowed in robots.txt, besides the ones in
+// BLOCKED_USER_AGENTS
+var robotsDisallowed = []string{
+	"Amazonbot",
+	"SemrushBot",
+	"meta-externalagent",
+	"DataForSeoBot",
+	"dotbot",
+	"MJ12bot",
+	"PetalBot",
+}
 
 func renderRobots(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "max-age=3600")
-	fmt.Fprintf(w, `
-User-agent: Amazonbot
-Disallow: /
-
-User-agent: SemrushBot
-Disallow: /
-
-User-agent: meta-externalagent
-Disallow: /
-
-User-agent: DataForSeoBot
-Disallow: /
-
-User-agent: dotbot
-Disallow: /
-
-User-agent: MJ12bot
-Disallow: /
-
-User-agent: PetalBot
-Disallow: /
-
-User-agent: *
-Allow: /
-`)
+	fmt.Fprint(w, "\n")
+	for _, name := range robotsDisallowed {
+		fmt.Fprintf(w, "User-agent: %s\nDisallow: /\n\n", name)
+	}
+	for _, name := range s.BlockedUserAgents {
+		if !slices.ContainsFunc(robotsDisallowed, func(d string) bool { return strings.EqualFold(d, name) }) {
+			fmt.Fprintf(w, "User-agent: %s\nDisallow: /\n\n", name)
+		}
+	}
+	fmt.Fprint(w, "User-agent: *\nAllow: /\n")
 }
