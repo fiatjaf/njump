@@ -63,9 +63,14 @@ TAILWIND_DEBUG=
 RELAY_CONFIG_PATH=
 CLIENTS_CONFIG_PATH=
 CACHE_RETENTION_DAYS="13"
+CACHE_MAX_EVENTS="0"
 TRUSTED_PUBKEYS=npub1...,npub1...
 BLOCKED_USER_AGENTS=
 ```
+
+---
+
+`CACHE_MAX_EVENTS` caps how many events are kept in the event store. When there are more, the least recently used ones are deleted down to 90% of the cap. `0` means no cap.
 
 ---
 
