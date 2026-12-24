@@ -5,39 +5,36 @@ import (
 	"strings"
 )
 
+// cleanUserAgents trims the configured names and drops the empty ones, as an
+// empty string is contained in every user-agent and would block everybody.
+func cleanUserAgents(names []string) []string {
+	cleaned := make([]string, 0, len(names))
+	for _, name := range names {
+		if name = strings.TrimSpace(name); name != "" {
+			cleaned = append(cleaned, name)
+		}
+	}
+	return cleaned
+}
+
+func isBlockedUserAgent(ua string) bool {
+	ua = strings.ToLower(ua)
+	for _, name := range s.BlockedUserAgents {
+		if strings.Contains(ua, strings.ToLower(name)) {
+			return true
+		}
+	}
+	return false
+}
+
 func agentBlock(next http.HandlerFunc) http.HandlerFunc {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ua := r.Header.Get("User-Agent")
-		for _, bua := range []string{
-			"Opera",
-			"Thinkbot",
-			"meta-webindexer",
-			"node",
-			"Uptime",
-			"Amethyst",
-			"babbar.tech",
-			"semrush",
-			"Bytespider",
-			"AhrefsBot",
-			"DataForSeoBot",
-			"Yandex",
-			"meta-externalagent",
-			"DotBot",
-			"ClaudeBot",
-			"GPTBot",
-			"MJ12Bot",
-			"PetalBot",
-			"Trident",
-			"BLEXBot",
-			"Aliyun",
-			"Amazon",
-			"Read-Aloud",
-		} {
-			if strings.Contains(ua, bua) {
-				// log.Debug().Str("ua", ua).Msg("user-agent blocked")
-				http.Error(w, "", http.StatusForbidden)
-				return
-			}
+		// let them read robots.txt, which tells them to go away for good.
+		// they are blocked here too because they don't all read it often, and
+		// some (meta-webindexer) crawl hard until they do.
+		if r.URL.Path != "/robots.txt" && isBlockedUserAgent(r.Header.Get("User-Agent")) {
+			http.Error(w, "", http.StatusForbidden)
+			return
 		}
 		next.ServeHTTP(w, r)
 	})

@@ -64,7 +64,12 @@ RELAY_CONFIG_PATH=
 CLIENTS_CONFIG_PATH=
 CACHE_RETENTION_DAYS="13"
 TRUSTED_PUBKEYS=npub1...,npub1...
+BLOCKED_USER_AGENTS=
 ```
+
+---
+
+`BLOCKED_USER_AGENTS` is a comma-separated list of crawlers to turn away, like `PerplexityBot,Lightpanda`. They get a 403 and are disallowed in `robots.txt`. Matching is by case-insensitive substring, so avoid short or generic words. Nobody is blocked by default.
 
 ---
 

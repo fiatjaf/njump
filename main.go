@@ -33,6 +33,8 @@ type Settings struct {
 	ErrorLogPath        string `envconfig:"ERROR_LOG_PATH" default:"/tmp/njump-errors.jsonl"`
 	CacheRetentionDays  int    `envconfig:"CACHE_RETENTION_DAYS" default:"13"`
 
+	BlockedUserAgents []string `envconfig:"BLOCKED_USER_AGENTS"`
+
 	TrustedPubKeysHex []string `envconfig:"TRUSTED_PUBKEYS"`
 	trustedPubKeys    []nostr.PubKey
 }
@@ -76,6 +78,8 @@ func main() {
 	if s.CacheRetentionDays < 1 {
 		log.Fatal().Int("value", s.CacheRetentionDays).Msg("CACHE_RETENTION_DAYS must be a positive integer")
 	}
+
+	s.BlockedUserAgents = cleanUserAgents(s.BlockedUserAgents)
 
 	// eventstore and nostr system
 	defer initSystem()()
@@ -190,15 +194,15 @@ func main() {
 	sub.HandleFunc("/{$}", renderHomepage)
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		// agentBlock(
-		loggingMiddleware(
-			timeoutMiddleware(
-				// queueMiddleware(
-				sub.ServeHTTP,
-				// ),
+		agentBlock(
+			loggingMiddleware(
+				timeoutMiddleware(
+					// queueMiddleware(
+					sub.ServeHTTP,
+					// ),
+				),
 			),
 		)(w, r)
-		// )(w, r)
 	})
 
 	corsH := cors.Default()
