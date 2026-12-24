@@ -7,6 +7,9 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"fiatjaf.com/nostr"
+	"fiatjaf.com/nostr/nip11"
 )
 
 func TestIsPublicAddr(t *testing.T) {
@@ -64,5 +67,35 @@ func TestInternalAddressesAreNotFetched(t *testing.T) {
 	}
 	if hits != 0 {
 		t.Errorf("the internal server got %d requests", hits)
+	}
+}
+
+func TestInternalRelaysAreNotReached(t *testing.T) {
+	hits := 0
+	internal := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		w.Write([]byte(`{"name":"secret"}`))
+	}))
+	defer internal.Close()
+	relay := "ws" + strings.TrimPrefix(internal.URL, "http")
+
+	previous := http.DefaultClient.Transport
+	defer func() { http.DefaultClient.Transport = previous }()
+
+	http.DefaultClient.Transport = newRelayTransport([]string{"wss://relay.example.com"})
+	if info, err := nip11.Fetch(t.Context(), relay); err == nil || info.Name != "" {
+		t.Errorf("nip11 of an internal relay was fetched: %q", info.Name)
+	}
+	if _, err := nostr.RelayConnect(t.Context(), relay, nostr.RelayOptions{}); err == nil {
+		t.Error("connected to an internal relay")
+	}
+	if hits != 0 {
+		t.Errorf("the internal server got %d requests", hits)
+	}
+
+	// unless it is one of ours
+	http.DefaultClient.Transport = newRelayTransport([]string{relay})
+	if info, err := nip11.Fetch(t.Context(), relay); err != nil || info.Name != "secret" {
+		t.Errorf("a configured relay wasn't reached: %v", err)
 	}
 }
