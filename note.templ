@@ -17,7 +17,7 @@ type NotePageParams struct {
 	GroupLink        string
 }
 
-templ noteInnerBlock(params NotePageParams) {
+templ noteInnerBlock(params NotePageParams, showTranslate bool) {
 	if params.Event.subject != "" {
 		<h1 class="text-2xl" itemprop="headline">{ params.Event.subject }</h1>
 	} else {
@@ -42,6 +42,9 @@ templ noteInnerBlock(params NotePageParams) {
 	<div dir="auto" class="leading-6" itemprop="articleBody">
 		@templ.Raw(params.Content)
 	</div>
+	if showTranslate && translateConfigured() {
+		<script src={ "/njump/static/translate.js?t=" + compileTimeTs }></script>
+	}
 }
 
 templ noteTemplate(params NotePageParams, isEmbed bool) {
@@ -51,7 +54,7 @@ templ noteTemplate(params NotePageParams, isEmbed bool) {
 			params.Event,
 			params.NeventNaked,
 		) {
-			@noteInnerBlock(params)
+			@noteInnerBlock(params, false)
 		}
 	} else {
 		@eventPageTemplate(
@@ -62,7 +65,7 @@ templ noteTemplate(params NotePageParams, isEmbed bool) {
 			params.Details,
 			params.Event,
 		) {
-			@noteInnerBlock(params)
+			@noteInnerBlock(params, true)
 		}
 	}
 }

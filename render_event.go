@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -236,43 +237,7 @@ func renderEvent(w http.ResponseWriter, r *http.Request) {
 		titleizedContent = titleizedContent + " ..."
 	}
 
-	// content massaging
-	for i, tag := range data.event.Tags {
-		if len(tag) < 2 {
-			continue
-		}
-
-		placeholderTag := "#[" + fmt.Sprintf("%d", i) + "]"
-		var nreplace nostr.Pointer
-		var err error
-		switch tag[0] {
-		case "p", "P":
-			nreplace, err = nostr.ProfilePointerFromTag(tag)
-		case "e", "E":
-			nreplace, err = nostr.EventPointerFromTag(tag)
-		case "a", "A":
-			nreplace, err = nostr.EventPointerFromTag(tag)
-		default:
-			continue
-		}
-		if err != nil {
-			continue
-		}
-		data.content = strings.ReplaceAll(data.content, placeholderTag, "nostr:"+nip19.EncodePointer(nreplace))
-	}
-	if data.event.Kind == 30023 || data.event.Kind == 30024 {
-		// Remove duplicate title inside the body
-		data.content = strings.ReplaceAll(data.content, "# "+data.event.subject, "")
-		data.content = mdToHTML(data.content, data.templateId == TelegramInstantView)
-	} else if data.event.Kind == 30818 {
-		data.content = djotToHTML(data.content)
-	} else {
-		// first we run basicFormatting, which turns URLs into their appropriate HTML tags
-		data.content = basicFormatting(html.EscapeString(data.content), true, false, false)
-		// then we render quotes as HTML, which will also apply basicFormatting to all the internal quotes
-		data.content = renderQuotesAsHTML(ctx, data.content, data.templateId == TelegramInstantView)
-		// we must do this because inside <blockquotes> we must treat <img>s differently when telegram_instant_view
-	}
+	data.renderContent(ctx)
 
 	w.Header().Set("Content-Type", "text/html")
 	if data.templateId == TelegramInstantView {
@@ -358,17 +323,6 @@ func renderEvent(w http.ResponseWriter, r *http.Request) {
 			opengraph.BigImage = opengraph.Image
 		}
 
-		content := data.content
-		for tag := range data.event.Tags.FindAll("emoji") {
-			// custom emojis
-			if len(tag) >= 3 && isValidShortcode(tag[1]) {
-				u, err := url.Parse(tag[2])
-				if err == nil {
-					content = strings.ReplaceAll(content, ":"+tag[1]+":", `<img class="h-[29px] inline m-0" src="`+u.String()+`" alt=":`+tag[1]+`:"/>`)
-				}
-			}
-		}
-
 		params := NotePageParams{
 			BaseEventPageParams: baseEventPageParams,
 			OpenGraphParams:     opengraph,
@@ -380,7 +334,7 @@ func renderEvent(w http.ResponseWriter, r *http.Request) {
 			},
 			Clients:          generateClientList(int(data.event.Kind), data.nevent),
 			Details:          detailsData,
-			Content:          template.HTML(content),
+			Content:          template.HTML(data.content),
 			TitleizedContent: titleizedContent,
 			GroupName:        data.Kind39000Metadata.Name,
 			GroupLink:        data.Kind39000Metadata.Address.Code(),
@@ -732,4 +686,56 @@ func renderEvent(w http.ResponseWriter, r *http.Request) {
 		log.Warn().Err(err).Msg("error rendering tmpl")
 	}
 	return
+}
+
+// renderContent turns the raw content of the event into the HTML shown in its page
+func (data *Data) renderContent(ctx context.Context) {
+	for i, tag := range data.event.Tags {
+		if len(tag) < 2 {
+			continue
+		}
+
+		placeholderTag := "#[" + fmt.Sprintf("%d", i) + "]"
+		var nreplace nostr.Pointer
+		var err error
+		switch tag[0] {
+		case "p", "P":
+			nreplace, err = nostr.ProfilePointerFromTag(tag)
+		case "e", "E":
+			nreplace, err = nostr.EventPointerFromTag(tag)
+		case "a", "A":
+			nreplace, err = nostr.EventPointerFromTag(tag)
+		default:
+			continue
+		}
+		if err != nil {
+			continue
+		}
+		data.content = strings.ReplaceAll(data.content, placeholderTag, "nostr:"+nip19.EncodePointer(nreplace))
+	}
+	if data.event.Kind == 30023 || data.event.Kind == 30024 {
+		// Remove duplicate title inside the body
+		data.content = strings.ReplaceAll(data.content, "# "+data.event.subject, "")
+		data.content = mdToHTML(data.content, data.templateId == TelegramInstantView)
+	} else if data.event.Kind == 30818 {
+		data.content = djotToHTML(data.content)
+	} else {
+		// first we run basicFormatting, which turns URLs into their appropriate HTML tags
+		data.content = basicFormatting(html.EscapeString(data.content), true, false, false)
+		// then we render quotes as HTML, which will also apply basicFormatting to all the internal quotes
+		data.content = renderQuotesAsHTML(ctx, data.content, data.templateId == TelegramInstantView)
+		// we must do this because inside <blockquotes> we must treat <img>s differently when telegram_instant_view
+	}
+
+	if data.templateId == Note {
+		for tag := range data.event.Tags.FindAll("emoji") {
+			// custom emojis
+			if len(tag) >= 3 && isValidShortcode(tag[1]) {
+				u, err := url.Parse(tag[2])
+				if err == nil {
+					data.content = strings.ReplaceAll(data.content, ":"+tag[1]+":", `<img class="h-[29px] inline m-0" src="`+u.String()+`" alt=":`+tag[1]+`:"/>`)
+				}
+			}
+		}
+	}
 }
