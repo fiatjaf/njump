@@ -19,27 +19,59 @@ jobs:
           tag_name: ${{ github.ref }}
           release_name: ${{ github.ref }}
   build-all-for-all:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     needs:
       - make-release
     strategy:
+      fail-fast: false
       matrix:
-        goos: [linux, freebsd, darwin, windows]
-        goarch: [amd64, arm64]
-        exclude:
-          - goarch: arm64
-            goos: windows
+        # lmdb needs cgo, so cross-compile with zig and build darwin natively.
+        # freebsd/arm64 is left out because go requires ld.bfd to link it.
+        include:
+          - { goos: linux, goarch: amd64, runner: ubuntu-latest, tailwind: linux-x64, zig_target: x86_64-linux-musl }
+          - { goos: linux, goarch: arm64, runner: ubuntu-latest, tailwind: linux-x64, zig_target: aarch64-linux-musl }
+          - { goos: freebsd, goarch: amd64, runner: ubuntu-latest, tailwind: linux-x64, zig_target: x86_64-freebsd }
+          - { goos: windows, goarch: amd64, runner: ubuntu-latest, tailwind: linux-x64, zig_target: x86_64-windows-gnu }
+          - { goos: darwin, goarch: amd64, runner: macos-latest, tailwind: macos-arm64 }
+          - { goos: darwin, goarch: arm64, runner: macos-latest, tailwind: macos-arm64 }
     steps:
-      - uses: actions/checkout@v3
-      - run: wget https://github.com/tailwindlabs/tailwindcss/releases/download/v3.3.5/tailwindcss-linux-x64
-      - run: chmod +x tailwindcss-linux-x64
-      - run: ./tailwindcss-linux-x64 -i tailwind.css -o static/tailwind-bundle.min.css --minify
-      - uses: wangyoucao577/go-release-action@v1.41
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          goos: ${{ matrix.goos }}
-          goarch: ${{ matrix.goarch }}
-          overwrite: true
-          md5sum: false
-          sha256sum: false
-          compress_assets: true
+          go-version-file: go.mod
+      - uses: mlugg/setup-zig@v2
+        if: matrix.zig_target
+        with:
+          version: 0.15.2
+          cache-key: ${{ matrix.zig_target }}
+      - name: build tailwind bundle
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/tailwindcss" https://github.com/tailwindlabs/tailwindcss/releases/download/v3.3.5/tailwindcss-${{ matrix.tailwind }}
+          chmod +x "$RUNNER_TEMP/tailwindcss"
+          "$RUNNER_TEMP/tailwindcss" -i base.css -o static/tailwind-bundle.min.css --minify
+      - name: generate templates
+        run: |
+          go install github.com/a-h/templ/cmd/templ@"$(go list -m -f '{{.Version}}' github.com/a-h/templ)"
+          "$(go env GOPATH)/bin/templ" generate
+      - name: build
+        env:
+          CGO_ENABLED: 1
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CC: ${{ matrix.zig_target && format('zig cc -target {0}', matrix.zig_target) || 'clang' }}
+        run: |
+          mkdir dist
+          go build -ldflags="-s -w -X main.compileTimeTs=$(date '+%s')" -o dist/njump${{ matrix.goos == 'windows' && '.exe' || '' }} .
+      - name: upload
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          name=njump-${GITHUB_REF_NAME}-${{ matrix.goos }}-${{ matrix.goarch }}
+          cd dist
+          if [ "${{ matrix.goos }}" = windows ]; then
+            zip "$name.zip" njump.exe
+            gh release upload "$GITHUB_REF_NAME" "$name.zip" --clobber
+          else
+            tar czf "$name.tar.gz" njump
+            gh release upload "$GITHUB_REF_NAME" "$name.tar.gz" --clobber
+          fi
