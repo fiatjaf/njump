@@ -25,6 +25,12 @@ func proxy(w http.ResponseWriter, r *http.Request) {
 			r.URL = urlParsed
 			r.Host = urlParsed.Host
 		},
+		Transport: publicTransport,
+		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			log.Debug().Err(err).Str("src", src).Msg("proxy request failed")
+			w.Header().Set("Cache-Control", "no-store")
+			http.Error(w, "failed to fetch the URL", http.StatusBadGateway)
+		},
 	}
 
 	proxy.ServeHTTP(w, r)

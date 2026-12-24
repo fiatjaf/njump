@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 
 	"fiatjaf.com/nostr"
@@ -32,6 +33,7 @@ type Settings struct {
 	MediaAlertAPIKey    string `envconfig:"MEDIA_ALERT_API_KEY"`
 	ErrorLogPath        string `envconfig:"ERROR_LOG_PATH" default:"/tmp/njump-errors.jsonl"`
 	CacheRetentionDays  int    `envconfig:"CACHE_RETENTION_DAYS" default:"13"`
+	CacheMaxEvents      int    `envconfig:"CACHE_MAX_EVENTS" default:"0"`
 	LaraAccessKeyID     string `envconfig:"LARA_ACCESS_KEY_ID"`
 	LaraAccessKeySecret string `envconfig:"LARA_ACCESS_KEY_SECRET"`
 	TranslateDailyChars int    `envconfig:"TRANSLATE_DAILY_CHARS" default:"100000"`
@@ -81,6 +83,9 @@ func main() {
 	if s.CacheRetentionDays < 1 {
 		log.Fatal().Int("value", s.CacheRetentionDays).Msg("CACHE_RETENTION_DAYS must be a positive integer")
 	}
+	if s.CacheMaxEvents < 0 {
+		log.Fatal().Int("value", s.CacheMaxEvents).Msg("CACHE_MAX_EVENTS must not be negative")
+	}
 
 	s.BlockedUserAgents = cleanUserAgents(s.BlockedUserAgents)
 
@@ -107,6 +112,16 @@ func main() {
 		}
 		setRelayConfig(relayConfig)
 	}
+
+	// relay connections and nip11 requests go through the default client, and visitors
+	// can choose the relay
+	http.DefaultClient.Transport = newRelayTransport(slices.Concat(
+		sys.RelayListRelays.URLs,
+		sys.FollowListRelays.URLs,
+		sys.MetadataRelays.URLs,
+		sys.FallbackRelays.URLs,
+		sys.JustIDRelays.URLs,
+	))
 
 	if s.ClientsConfigPath != "" {
 		data, err := os.ReadFile(s.ClientsConfigPath)
@@ -157,7 +172,7 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go updateArchives(ctx)
-	go deleteOldCachedEvents(ctx, s.CacheRetentionDays)
+	go deleteOldCachedEvents(ctx, s.CacheRetentionDays, s.CacheMaxEvents)
 	go outboxHintsFileLoaderSaver(ctx)
 
 	// expose our internal cache as a relay (mostly for debugging purposes)
