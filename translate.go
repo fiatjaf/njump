@@ -4,13 +4,17 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/translated/lara-go/lara"
 )
 
-const translateMaxChars = 5000 // hard cap on a single request's text
+// hard caps on a single request, the same as in static/translate.js
+const (
+	translateMaxChars    = 5000
+	translateMaxSegments = 128
+)
 
 var (
 	laraOnce       sync.Once
@@ -27,15 +31,15 @@ func laraClient() *lara.Translator {
 }
 
 // translateConfigured reports whether a translation backend has been set up.
-// The translate button is only shown (and the endpoint only works) when it is.
+// The translate link is only shown (and the endpoint only works) when it is.
 func translateConfigured() bool {
 	return s.LaraAccessKeyID != "" && s.LaraAccessKeySecret != ""
 }
 
-// translateProxy translates the post body through Lara. Going through the server
-// keeps the API credentials out of the client and avoids CORS, so the browser
-// only ever talks to njump's own origin. Lara auto-detects the source language
-// and handles long text, so the whole body is sent in a single request.
+// translateProxy translates the pieces of text of a post body through Lara. Going
+// through the server keeps the API credentials out of the client and avoids CORS,
+// so the browser only ever talks to njump's own origin. Lara auto-detects the
+// source language.
 func translateProxy(w http.ResponseWriter, r *http.Request) {
 	if !translateConfigured() {
 		http.Error(w, "translation not configured", http.StatusNotImplemented)
@@ -47,39 +51,44 @@ func translateProxy(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		Q      string `json:"q"`
-		Target string `json:"target"`
+		Q      []string `json:"q"`
+		Target string   `json:"target"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	req.Q = strings.TrimSpace(req.Q)
-	if req.Q == "" || req.Target == "" {
+	if len(req.Q) == 0 || req.Target == "" {
 		http.Error(w, "missing q or target", http.StatusBadRequest)
 		return
 	}
-	if runes := []rune(req.Q); len(runes) > translateMaxChars {
-		req.Q = string(runes[:translateMaxChars])
+	chars := 0
+	for _, q := range req.Q {
+		chars += utf8.RuneCountInString(q)
+	}
+	if len(req.Q) > translateMaxSegments || chars > translateMaxChars {
+		http.Error(w, "text is too long", http.StatusRequestEntityTooLarge)
+		return
 	}
 
 	// empty source => Lara auto-detects the language.
-	result, err := laraClient().Translate(req.Q, "", req.Target, lara.TranslateOptions{})
+	result, err := laraClient().Translate(req.Q, "", req.Target, lara.TranslateOptions{ContentType: "text/plain"})
 	if err != nil {
 		log.Warn().Err(err).Msg("translation failed")
 		http.Error(w, "translation service unavailable", http.StatusBadGateway)
 		return
 	}
 
-	translated := ""
-	if result.Translation.String != nil {
-		translated = *result.Translation.String
+	if len(result.Translation.Strings) != len(req.Q) {
+		log.Warn().Int("sent", len(req.Q)).Int("received", len(result.Translation.Strings)).Msg("unexpected translation result")
+		http.Error(w, "translation service unavailable", http.StatusBadGateway)
+		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "max-age=86400")
-	json.NewEncoder(w).Encode(map[string]string{
-		"translatedText":   translated,
+	json.NewEncoder(w).Encode(map[string]any{
+		"translatedText":   result.Translation.Strings,
 		"detectedLanguage": result.SourceLanguage,
 	})
 }

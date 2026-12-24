@@ -38,18 +38,6 @@ templ noteInnerBlock(params NotePageParams, showTranslate bool) {
 	if params.Cover != "" {
 		<img src={ params.Cover } alt={ params.Alt } class="mt-1"/>
 	}
-	if showTranslate && translateConfigured() {
-		<div class="not-prose -mt-2 mb-3 text-right">
-			<button
-				type="button"
-				class="njump-translate-btn"
-				data-label-show="Translate"
-				data-label-hide="Show original"
-				data-label-loading="Translating…"
-				data-label-error="Translation failed"
-			>Translate</button>
-		</div>
-	}
 	<!-- main content -->
 	<div dir="auto" class="leading-6" itemprop="articleBody">
 		@templ.Raw(params.Content)
