@@ -52,10 +52,6 @@ func renderProfile(ctx context.Context, r *http.Request, w http.ResponseWriter, 
 
 	// Check if profile metadata is missing
 	profileMissing := profile.Event == nil
-	if profileMissing {
-		// Trigger background fetch to populate cache for next request
-		go sys.FetchProfileMetadata(context.Background(), pp.PublicKey)
-	}
 
 	if isMaliciousBridged(profile) {
 		deleteAllEventsFromPubKey(pp.PublicKey)

@@ -67,11 +67,16 @@ LARA_ACCESS_KEY_ID=
 LARA_ACCESS_KEY_SECRET=
 TRANSLATE_DAILY_CHARS="100000"
 TRUSTED_PUBKEYS=npub1...,npub1...
+BLOCKED_USER_AGENTS=
 ```
 
 ---
 
 Setting `LARA_ACCESS_KEY_ID` and `LARA_ACCESS_KEY_SECRET`, from a [Lara](https://laratranslate.com/) account, adds a "Translate" link to notes. `TRANSLATE_DAILY_CHARS` is how many characters can be sent to Lara in a day, `0` means no limit.
+
+---
+
+`BLOCKED_USER_AGENTS` is a comma-separated list of crawlers to turn away, like `PerplexityBot,Lightpanda`. They get a 403 and are disallowed in `robots.txt`. Matching is by case-insensitive substring, so avoid short or generic words. Nobody is blocked by default.
 
 ---
 
@@ -83,7 +88,7 @@ Setting `LARA_ACCESS_KEY_ID` and `LARA_ACCESS_KEY_SECRET`, from a [Lara](https:/
 }
 ```
 
-See `relay-config.json.sample` for example.
+See `relay-config.json` for example.
 
 For example, when running from a precompiled binary you can do something like `PORT=5000 ./njump`.
 

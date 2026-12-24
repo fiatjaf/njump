@@ -36,6 +36,8 @@ type Settings struct {
 	LaraAccessKeySecret string `envconfig:"LARA_ACCESS_KEY_SECRET"`
 	TranslateDailyChars int    `envconfig:"TRANSLATE_DAILY_CHARS" default:"100000"`
 
+	BlockedUserAgents []string `envconfig:"BLOCKED_USER_AGENTS"`
+
 	TrustedPubKeysHex []string `envconfig:"TRUSTED_PUBKEYS"`
 	trustedPubKeys    []nostr.PubKey
 }
@@ -44,7 +46,10 @@ type Settings struct {
 var static embed.FS
 
 //go:embed clients.json
-var embeddedClientsJSON string
+var embeddedClientsJSON []byte
+
+//go:embed relay-config.json
+var embeddedRelayConfigJSON []byte
 
 var (
 	s   Settings
@@ -77,9 +82,18 @@ func main() {
 		log.Fatal().Int("value", s.CacheRetentionDays).Msg("CACHE_RETENTION_DAYS must be a positive integer")
 	}
 
+	s.BlockedUserAgents = cleanUserAgents(s.BlockedUserAgents)
+
 	// eventstore and nostr system
 	defer initSystem()()
 
+	var embeddedRelayConfig RelayConfig
+	err = json.Unmarshal(embeddedRelayConfigJSON, &embeddedRelayConfig)
+	if err != nil {
+		log.Fatal().Err(err).Msg("failed to parse embedded relay config")
+		return
+	}
+	setRelayConfig(embeddedRelayConfig)
 	if s.RelayConfigPath != "" {
 		configr, err := os.ReadFile(s.RelayConfigPath)
 		if err != nil {
@@ -91,17 +105,7 @@ func main() {
 			log.Fatal().Err(err).Msgf("failed to load %q", s.RelayConfigPath)
 			return
 		}
-		if len(relayConfig.Everything) > 0 {
-			sys.FallbackRelays.URLs = relayConfig.Everything
-		}
-		if len(relayConfig.Profiles) > 0 {
-			sys.MetadataRelays.URLs = relayConfig.Profiles
-			sys.RelayListRelays.URLs = relayConfig.Profiles
-			sys.FollowListRelays.URLs = relayConfig.Profiles
-		}
-		if len(relayConfig.JustIds) > 0 {
-			sys.JustIDRelays.URLs = relayConfig.JustIds
-		}
+		setRelayConfig(relayConfig)
 	}
 
 	if s.ClientsConfigPath != "" {
@@ -115,7 +119,7 @@ func main() {
 			return
 		}
 	} else {
-		if err := json.Unmarshal([]byte(embeddedClientsJSON), &clientConfig); err != nil {
+		if err := json.Unmarshal(embeddedClientsJSON, &clientConfig); err != nil {
 			log.Fatal().Err(err).Msg("failed to parse embedded clients config")
 			return
 		}
@@ -158,7 +162,11 @@ func main() {
 
 	// expose our internal cache as a relay (mostly for debugging purposes)
 	relay := khatru.NewRelay()
-	relay.ServiceURL = "https://" + s.Domain
+	if strings.HasSuffix(strings.Split(s.Domain, ":")[0], "localhost") {
+		relay.ServiceURL = "http://" + s.Domain
+	} else {
+		relay.ServiceURL = "https://" + s.Domain
+	}
 	relay.UseEventstore(sys.Store, DB_MAX_LIMIT)
 	relay.OnEvent = func(ctx context.Context, event nostr.Event) (reject bool, msg string) {
 		return true, "this relay is not writable"
@@ -191,15 +199,15 @@ func main() {
 	sub.HandleFunc("/{$}", renderHomepage)
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		// agentBlock(
-		loggingMiddleware(
-			timeoutMiddleware(
-				// queueMiddleware(
-				sub.ServeHTTP,
-				// ),
+		agentBlock(
+			loggingMiddleware(
+				timeoutMiddleware(
+					// queueMiddleware(
+					sub.ServeHTTP,
+					// ),
+				),
 			),
 		)(w, r)
-		// )(w, r)
 	})
 
 	corsH := cors.Default()
@@ -219,4 +227,21 @@ func main() {
 	signal.Notify(sc, os.Interrupt)
 	<-sc
 	server.Close()
+}
+
+func setRelayConfig(relayConfig RelayConfig) {
+	if len(relayConfig.RelayListRelays) > 0 {
+		sys.RelayListRelays.URLs = relayConfig.RelayListRelays
+	}
+	if len(relayConfig.Everything) > 0 {
+		sys.FallbackRelays.URLs = relayConfig.Everything
+	}
+	if len(relayConfig.Profiles) > 0 {
+		sys.MetadataRelays.URLs = relayConfig.Profiles
+		sys.RelayListRelays.URLs = relayConfig.Profiles
+		sys.FollowListRelays.URLs = relayConfig.Profiles
+	}
+	if len(relayConfig.JustIds) > 0 {
+		sys.JustIDRelays.URLs = relayConfig.JustIds
+	}
 }
