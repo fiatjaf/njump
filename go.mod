@@ -5,7 +5,7 @@ go 1.26.0
 toolchain go1.27.3
 
 require (
-	fiatjaf.com/nostr v0.0.0-20260919022302-cf8167ebdb95
+	fiatjaf.com/nostr v0.0.0-20261224050349-8f05cbee13c1
 	github.com/PuerkitoBio/goquery v1.10.1
 	github.com/a-h/templ v0.3.1020
 	github.com/dgraph-io/ristretto v1.0.0
